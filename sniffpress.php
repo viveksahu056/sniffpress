@@ -1,9 +1,8 @@
 <?php
 /**
  * Plugin Name: SniffPress
- * Plugin URI: https://wpwebguru.com/sniffpress
  * Description: Sniff out code across your WordPress site. Powerful search for themes and plugins.
- * Version: 1.1
+ * Version: 1.2
  * Author: WpWebGuru
  * Author URI: https://wpwebguru.com
  * Text Domain: sniffpress
@@ -11,12 +10,12 @@
  * License: GPLv2
  * Requires at least: 5.6
  * Requires PHP: 7.4
- * GitHub Plugin URI: https://github.com/viveksoftchure/sniffpress
+ * GitHub Plugin URI: https://github.com/viveksahu056/sniffpress
  */
 
 defined('ABSPATH') or die('No script kiddies please!');
 
-define( 'SNIFFP_VERSION', '1.1' );
+define( 'SNIFFP_VERSION', '1.2' );
 define( 'SNIFFP_PLUGIN_FILE', __FILE__ );
 define( 'SNIFFP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SNIFFP_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

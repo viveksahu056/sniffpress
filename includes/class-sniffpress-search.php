@@ -9,6 +9,69 @@ class Sniffp_Search {
      */
     public static function init() {
         add_action('wp_ajax_sniffp_search', [__CLASS__, 'handle_sniffp_search_request']);
+        add_action('wp_ajax_sniffp_preview_count', [__CLASS__, 'handle_sniffp_preview_count_request']);
+    }
+
+    /**
+     * Handle the lightweight AJAX preview-count request (live match counter)
+     */
+    public static function handle_sniffp_preview_count_request() {
+        if (!defined('DOING_AJAX') || !DOING_AJAX) {
+            wp_send_json_error('Invalid request', 400);
+            return;
+        }
+
+        if (!isset($_POST['_wpnonce']) || !wp_verify_nonce(sanitize_key($_POST['_wpnonce']), 'sniffp_nonce')) {
+            wp_send_json_error(esc_html__('Security check failed.', 'sniffpress'), 403);
+            return;
+        }
+
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(esc_html__('Permission denied', 'sniffpress'), 403);
+            return;
+        }
+
+        $search_string = isset($_POST['search_string']) ? sanitize_text_field(wp_unslash($_POST['search_string'])) : '';
+        $search_locations = isset($_POST['search_locations']) ? array_map('sanitize_text_field', wp_unslash((array)$_POST['search_locations'])) : [];
+
+        if (mb_strlen(trim($search_string)) < 2 || empty($search_locations)) {
+            wp_send_json_success(['count' => 0, 'capped' => false, 'empty' => true]);
+            return;
+        }
+
+        $case_sensitive = isset($_POST['case_sensitive']) && rest_sanitize_boolean(wp_unslash($_POST['case_sensitive'])) == '1';
+        $regex_search = isset($_POST['regex_search']) && rest_sanitize_boolean(wp_unslash($_POST['regex_search'])) == '1';
+        $whole_word = isset($_POST['whole_word']) && rest_sanitize_boolean(wp_unslash($_POST['whole_word']));
+        $file_types = isset($_POST['file_types']) ? array_map('sanitize_text_field', wp_unslash((array)$_POST['file_types'])) : [];
+        $exclude_patterns = isset($_POST['exclude_patterns']) ? array_map('sanitize_text_field', wp_unslash((array)$_POST['exclude_patterns'])) : [];
+
+        // Keep the preview fast: smaller cap, smaller file size ceiling than a full search
+        $preview_cap = 500;
+        $max_file_size_bytes = 2 * 1024 * 1024;
+
+        try {
+            $results = self::search_files(
+                $search_string,
+                $search_locations,
+                $case_sensitive,
+                $regex_search,
+                $whole_word,
+                $file_types,
+                $max_file_size_bytes,
+                $preview_cap,
+                $exclude_patterns
+            );
+
+            $count = count($results);
+
+            wp_send_json_success([
+                'count'  => $count,
+                'capped' => $count >= $preview_cap,
+                'empty'  => false,
+            ]);
+        } catch (Exception $e) {
+            wp_send_json_error(esc_html__('Preview error', 'sniffpress'), 500);
+        }
     }
 
     /**
@@ -94,48 +157,13 @@ class Sniffp_Search {
                 return;
             }
 
-            $output = '';
-            $results_count = count($results);
-            
-            // Check if we hit the max results limit
-            $limit_reached = false;
-            if ($results_count >= $max_results) {
-                $limit_reached = true;
-            }
-            
-            foreach ($results as $result) {
-                // Trim whitespace and highlight matches
-                $trimmed_content = trim($result['line_content']);
-
-                $highlighted_content = preg_replace(
-                    self::get_search_pattern($search_string, $regex_search, $whole_word, $case_sensitive),
-                    '<span class="highlight">$0</span>',
-                    esc_html($trimmed_content)
-                );
-                
-                // Get full file path
-                $full_path = ABSPATH . $result['path'];
-                $file_url = self::get_file_edit_url($full_path, $result['line_number']);
-                
-                $output .= sprintf(
-                    '<div class="result-item" data-line-number="%d">
-                        <div class="result-path" title="%s">
-                            <a href="%s" target="_blank" class="file-link">%s</a>
-                            <span class="file-size">(%s)</span>
-                        </div>
-                        <div class="result-line">
-                            <span class="result-line-number">%d</span> %s
-                        </div>
-                    </div>',
-                    $result['line_number'],
-                    esc_attr($result['path']),
-                    esc_url($file_url),
-                    esc_html($result['path']),
-                    $result['file_size_formatted'],
-                    $result['line_number'],
-                    $highlighted_content
-                );
-            }
+            $output = self::render_grouped_results(
+                $results,
+                $search_string,
+                $regex_search,
+                $whole_word,
+                $case_sensitive
+            );
 
             wp_send_json_success($output);
         } catch (Exception $e) {
@@ -598,5 +626,179 @@ class Sniffp_Search {
         }
         
         return '';
+    }
+
+    /**
+     * Group flat search results by source (theme/plugin), then by file,
+     * and render as collapsible HTML.
+     */
+    private static function render_grouped_results($results, $search_string, $regex_search, $whole_word, $case_sensitive) {
+        $groups = [];
+        $theme_names = [];
+        $plugin_names = [];
+
+        foreach ($results as $result) {
+            $path = $result['path'];
+            $normalized = ltrim(str_replace('\\', '/', $path), '/');
+
+            $source_type = 'other';
+            $source_slug = 'other';
+            $source_label = esc_html__('Other', 'sniffpress');
+
+            if (preg_match('#^wp-content/themes/([^/]+)/#', $normalized, $m)) {
+                $source_type = 'theme';
+                $source_slug = $m[1];
+                if (!isset($theme_names[$source_slug])) {
+                    $theme_obj = wp_get_theme($source_slug);
+                    $theme_names[$source_slug] = $theme_obj->exists() ? $theme_obj->get('Name') : $source_slug;
+                }
+                $source_label = $theme_names[$source_slug];
+            } elseif (preg_match('#^wp-content/plugins/([^/]+)/#', $normalized, $m)) {
+                $source_type = 'plugin';
+                $source_slug = $m[1];
+                if (!isset($plugin_names[$source_slug])) {
+                    $plugin_names[$source_slug] = self::get_plugin_name_by_slug($source_slug);
+                }
+                $source_label = $plugin_names[$source_slug];
+            }
+
+            $group_key = $source_type . ':' . $source_slug;
+
+            if (!isset($groups[$group_key])) {
+                $groups[$group_key] = [
+                    'type'  => $source_type,
+                    'label' => $source_label,
+                    'files' => [],
+                ];
+            }
+
+            if (!isset($groups[$group_key]['files'][$path])) {
+                $groups[$group_key]['files'][$path] = [
+                    'size'  => $result['file_size_formatted'],
+                    'items' => [],
+                ];
+            }
+
+            $groups[$group_key]['files'][$path]['items'][] = $result;
+        }
+
+        uasort($groups, function ($a, $b) {
+            return strcasecmp($a['label'], $b['label']);
+        });
+
+        $pattern = self::get_search_pattern($search_string, $regex_search, $whole_word, $case_sensitive);
+        $total = count($results);
+        $group_index = 0;
+
+        $theme_icon = '<svg viewBox="0 0 24 24" fill="none"><path d="M4 21V9l8-6 8 6v12" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 21v-6h6v6" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+        $plugin_icon = '<svg viewBox="0 0 24 24" fill="none"><path d="M12 2l2.4 4.8L20 8l-4 4 1 5.5L12 15l-5 2.5L8 12 4 8l5.6-1.2L12 2z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+        $other_icon = '<svg viewBox="0 0 24 24" fill="none"><path d="M6 3h9l5 5v13a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+        $chevron_svg = '<svg viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+        $html = '<div class="sp-results-groups" data-total="' . intval($total) . '">';
+
+        foreach ($groups as $group) {
+            $group_index++;
+            $group_id = 'sp-group-' . $group_index;
+            $group_count = 0;
+            foreach ($group['files'] as $f) {
+                $group_count += count($f['items']);
+            }
+
+            $type_icon = $group['type'] === 'theme' ? $theme_icon : ($group['type'] === 'plugin' ? $plugin_icon : $other_icon);
+
+            $html .= sprintf(
+                '<div class="sp-source-group is-open" data-source-type="%s">
+                    <button type="button" class="sp-group-toggle" aria-expanded="true" aria-controls="%s">
+                        <span class="sp-chevron">%s</span>
+                        <span class="sp-group-icon">%s</span>
+                        <span class="sp-group-name">%s</span>
+                        <span class="sp-group-count">%d</span>
+                    </button>
+                    <div class="sp-group-body" id="%s">',
+                esc_attr($group['type']),
+                esc_attr($group_id),
+                $chevron_svg,
+                $type_icon,
+                esc_html($group['label']),
+                $group_count,
+                esc_attr($group_id)
+            );
+
+            $file_index = 0;
+            foreach ($group['files'] as $file_path => $file_data) {
+                $file_index++;
+                $file_id = $group_id . '-file-' . $file_index;
+                $full_path = ABSPATH . $file_path;
+                $first_line = $file_data['items'][0]['line_number'];
+                $file_count = count($file_data['items']);
+
+                $html .= sprintf(
+                    '<div class="sp-file-group is-open">
+                        <button type="button" class="sp-file-toggle" aria-expanded="true" aria-controls="%s">
+                            <span class="sp-chevron sp-chevron-sm">%s</span>
+                            <span class="sp-file-name" title="%s">%s</span>
+                            <span class="file-size">(%s)</span>
+                            <span class="sp-file-count">%d</span>
+                        </button>
+                        <div class="sp-file-body" id="%s">',
+                    esc_attr($file_id),
+                    $chevron_svg,
+                    esc_attr($file_path),
+                    esc_html($file_path),
+                    esc_html($file_data['size']),
+                    $file_count,
+                    esc_attr($file_id)
+                );
+
+                foreach ($file_data['items'] as $result) {
+                    $trimmed_content = trim($result['line_content']);
+                    $highlighted_content = preg_replace(
+                        $pattern,
+                        '<span class="highlight">$0</span>',
+                        esc_html($trimmed_content)
+                    );
+                    $line_url = self::get_file_edit_url($full_path, $result['line_number']);
+
+                    $html .= sprintf(
+                        '<div class="result-item" data-line-number="%d">
+                            <a href="%s" target="_blank" class="file-link sp-line-link" title="%s">
+                                <span class="result-line-number">%d</span>
+                            </a>
+                            <div class="result-line">%s</div>
+                        </div>',
+                        $result['line_number'],
+                        esc_url($line_url),
+                        esc_attr__('Open in editor', 'sniffpress'),
+                        $result['line_number'],
+                        $highlighted_content
+                    );
+                }
+
+                $html .= '</div></div>';
+            }
+
+            $html .= '</div></div>';
+        }
+
+        $html .= '</div>';
+
+        return $html;
+    }
+
+    /**
+     * Look up a plugin's display name from its folder slug
+     */
+    private static function get_plugin_name_by_slug($slug) {
+        if (!function_exists('get_plugins')) {
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+        }
+        $plugins = get_plugins();
+        foreach ($plugins as $plugin_path => $plugin_data) {
+            if (strpos($plugin_path, $slug . '/') === 0 || $plugin_path === $slug . '.php') {
+                return $plugin_data['Name'];
+            }
+        }
+        return $slug;
     }
 }

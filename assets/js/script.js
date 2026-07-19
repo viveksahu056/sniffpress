@@ -1,4 +1,25 @@
 jQuery(document).ready(function($) {
+    // ===== Dark mode toggle =====
+    (function() {
+        const $wrap = $('.wrap').first();
+        let stored;
+        try {
+            stored = localStorage.getItem('sniffpress_theme');
+        } catch (e) {
+            stored = null;
+        }
+        if (stored === 'dark') {
+            $wrap.addClass('sp-dark-mode');
+        }
+        $('#sp-theme-toggle').on('click', function() {
+            $wrap.toggleClass('sp-dark-mode');
+            const isDark = $wrap.hasClass('sp-dark-mode');
+            try {
+                localStorage.setItem('sniffpress_theme', isDark ? 'dark' : 'light');
+            } catch (e) {}
+        });
+    })();
+
     // Clear search field
     $('.clear-search').on('click', function() {
         $('#search-string').val('').focus();
@@ -198,9 +219,10 @@ jQuery(document).ready(function($) {
                             </div>`;
                         }
                         
-                        // Count results
-                        const resultItems = $(response.data).filter('.result-item');
-                        const resultCount = resultItems.length;
+                        // Count results (grouped structure: read from data-total on wrapper)
+                        const $data = $(response.data);
+                        const $wrapper = $data.filter('.sp-results-groups').length ? $data.filter('.sp-results-groups') : $data.find('.sp-results-groups');
+                        const resultCount = parseInt($wrapper.attr('data-total'), 10) || $data.find('.result-item').length;
                         
                         // Check if max results limit was hit
                         let limitNotice = '';
@@ -274,6 +296,22 @@ jQuery(document).ready(function($) {
         }
     });
 
+    // Collapsible group toggles (source-level: theme/plugin)
+    $(document).on('click', '.sp-group-toggle', function() {
+        const $group = $(this).closest('.sp-source-group');
+        const isOpen = $group.hasClass('is-open');
+        $group.toggleClass('is-open', !isOpen);
+        $(this).attr('aria-expanded', !isOpen);
+    });
+
+    // Collapsible group toggles (file-level)
+    $(document).on('click', '.sp-file-toggle', function() {
+        const $file = $(this).closest('.sp-file-group');
+        const isOpen = $file.hasClass('is-open');
+        $file.toggleClass('is-open', !isOpen);
+        $(this).attr('aria-expanded', !isOpen);
+    });
+
     // Add hover effects
     $(document).on('mouseenter', '.result-item', function() {
         $(this).css('cursor', 'pointer');
@@ -286,5 +324,122 @@ jQuery(document).ready(function($) {
         $(this).addClass('highlight-field');
     }).on('blur', function() {
         $(this).removeClass('highlight-field');
+    });
+
+    // ===== Live match counter (debounced preview count) =====
+    let liveCountTimer;
+    let liveCountXhr;
+    const $liveCount = $('#live-match-count');
+
+    function renderLiveCount(state, payload) {
+        $liveCount.removeClass('is-loading has-matches no-matches is-capped is-idle');
+
+        if (state === 'idle') {
+            $liveCount.addClass('is-idle').html('');
+            return;
+        }
+
+        if (state === 'loading') {
+            $liveCount.addClass('is-loading').html(
+                '<span class="lmc-spinner"></span><span>' + (sniffpWpVars.string_21 || 'Searching...') + '</span>'
+            );
+            return;
+        }
+
+        if (state === 'error') {
+            $liveCount.html('');
+            return;
+        }
+
+        const count = payload.count || 0;
+
+        if (count === 0) {
+            $liveCount.addClass('no-matches').html(
+                '<span class="lmc-dot"></span><span>' + (sniffpWpVars.string_24 || 'No matches') + '</span>'
+            );
+            return;
+        }
+
+        if (payload.capped) {
+            $liveCount.addClass('has-matches is-capped').html(
+                '<span class="lmc-dot"></span><span>' + (sniffpWpVars.string_25 || '500+ matches (refine your search)') + '</span>'
+            );
+            return;
+        }
+
+        const label = count === 1 ? (sniffpWpVars.string_22 || 'match') : (sniffpWpVars.string_23 || 'matches');
+        $liveCount.addClass('has-matches').html(
+            '<span class="lmc-dot"></span><span>' + count + ' ' + label + '</span>'
+        );
+    }
+
+    function requestLiveCount() {
+        const searchString = $('#search-string').val().trim();
+        const searchLocations = $('#search-location').val() || [];
+
+        if (searchString.length < 2 || searchLocations.length === 0) {
+            renderLiveCount('idle');
+            return;
+        }
+
+        if (liveCountXhr) {
+            liveCountXhr.abort();
+        }
+
+        renderLiveCount('loading');
+
+        liveCountXhr = $.ajax({
+            url: sniffpWpVars.ajaxurl,
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                action: 'sniffp_preview_count',
+                _wpnonce: sniffpWpVars.nonce,
+                search_string: searchString,
+                search_locations: searchLocations,
+                case_sensitive: $('#case-sensitive').is(':checked') ? 1 : 0,
+                regex_search: $('#regex-search').is(':checked') ? 1 : 0,
+                whole_word: $('#whole-word').is(':checked') ? 1 : 0,
+                file_types: $('input[name="file_types[]"]:checked').map(function() {
+                    return this.value;
+                }).get(),
+                exclude_patterns: $('#exclude-patterns').val().split(',').map(p => p.trim()).filter(p => p.length > 0)
+            },
+            success: function(response) {
+                if (response.success) {
+                    if (response.data.empty) {
+                        renderLiveCount('idle');
+                    } else {
+                        renderLiveCount('result', response.data);
+                    }
+                } else {
+                    renderLiveCount('error');
+                }
+            },
+            error: function(xhr, status) {
+                if (status !== 'abort') {
+                    renderLiveCount('error');
+                }
+            }
+        });
+    }
+
+    function debouncedLiveCount() {
+        clearTimeout(liveCountTimer);
+        liveCountTimer = setTimeout(requestLiveCount, 400);
+    }
+
+    $('#search-string').on('input', debouncedLiveCount);
+    $('#search-location').on('change', debouncedLiveCount);
+    $('#case-sensitive, #regex-search, #whole-word').on('change', debouncedLiveCount);
+    $(document).on('change', 'input[name="file_types[]"]', debouncedLiveCount);
+    $('#exclude-patterns').on('input', debouncedLiveCount);
+
+    $('.clear-search').on('click', function() {
+        renderLiveCount('idle');
+    });
+
+    $('.reset-form').on('click', function() {
+        renderLiveCount('idle');
     });
 });

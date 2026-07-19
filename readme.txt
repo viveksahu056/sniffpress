@@ -2,9 +2,9 @@
 Contributors: wpwebguru, vivekkumarsahu0, devshubham715
 Tags: file search, code search, string search, developer tools, search
 Requires at least: 5.6
-Tested up to: 6.8
+Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.1
+Stable tag: 1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,25 +14,24 @@ A powerful search tool that helps developers quickly find text strings within th
 
 SniffPress is an essential developer tool that lets you search through all your theme and plugin files directly from the WordPress admin dashboard. 
 
-== Resources ==
-GitHub: https://github.com/viveksoftchure/sniffpress
-
-**New in version 1.1:**
-- Top-level admin menu for easier access
-- Search limits to prevent server overload
-- Exclusion patterns to skip specific folders/files
-- Improved theme editor links for both active and inactive themes
-- Enhanced user interface with search statistics
+**New in version 1.2:**
+- Completely redesigned admin UI with a modern violet/indigo theme, custom icon set, and Inter/JetBrains Mono typography
+- Dark mode toggle with saved preference (persists across sessions)
+- Results are now grouped by theme/plugin, then by file, in a collapsible tree instead of one long flat list
+- Live match counter: see an estimated match count as you type, before running the full search
+- Redesigned Search In box, file type filters, and Select All / Select None controls for better usability
 
 **Key Features:**
 - Search across multiple themes/plugins at once
 - Case-sensitive and whole word matching options
 - Regular expression support
 - Filter by file type (PHP, JS, CSS, etc.)
+- Grouped, collapsible results (by theme/plugin, then by file)
+- Live match count preview as you type
+- Dark mode toggle
 - Direct links to edit found files (works with any theme/plugin)
 - Search limits: control maximum file size and results count
 - Exclusion patterns: skip vendor folders, cache directories, etc.
-- Direct links to edit found files
 - Clean, intuitive interface
 - Fast AJAX-powered searching
 - Search completion statistics
@@ -84,12 +83,30 @@ For large sites, we recommend:
 - Max results: 100-200
 This prevents timeouts and memory issues.
 
+= How are results grouped? =
+Results are grouped first by theme/plugin name, then by individual file within that group. Click any group or file header to collapse or expand it.
+
+= How does the live match counter work? =
+As you type (2+ characters) with at least one location selected, the plugin runs a quick background count and shows it under the search field, before you click Search. It's capped at 500 for speed on large codebases; run the full search to see everything.
+
+= How do I enable dark mode? =
+Click the moon/sun icon at the top right of the SniffPress page. Your choice is saved in your browser and applied automatically next time you visit.
+
 == Screenshots ==
 
 1. The main search interface with new options
-2. Example search results with highlighted matches
+2. Example search results with highlighted matches, grouped by theme/plugin
+3. Dark mode
 
 == Changelog ==
+
+= 1.2 =
+* Redesigned admin UI: new color palette, custom icon set, Inter/JetBrains Mono typography
+* Added dark mode toggle with saved preference
+* Results are now grouped by theme/plugin, then by file, in a collapsible tree
+* Added live match counter (debounced preview count) as you type
+* Reworked Search In box, file type checkboxes, and Select All/None controls
+* Various small UX and accessibility improvements
 
 = 1.1 =
 * Added top-level admin menu for easier access
@@ -110,6 +127,8 @@ This prevents timeouts and memory issues.
 * File type filtering options
 
 == Upgrade Notice ==
+
+1.2 - Major UI overhaul: redesigned interface, dark mode, grouped/collapsible results, and a live match counter. No settings are lost when updating.
 
 1.1 - Major update with performance improvements and new features. The plugin menu has moved from Tools to a top-level menu for better accessibility. Back up your site before updating.
 

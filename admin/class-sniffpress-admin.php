@@ -65,20 +65,33 @@ class Sniffp_Admin {
             'string_18' => __('Filter by file type to focus on specific file formats', 'sniffpress'),
             'string_19' => __('Set file size limits for faster searches on large codebases', 'sniffpress'),
             'string_20' => __('Use exclusion patterns to skip vendor folders and cache directories', 'sniffpress'),
+            // Live match counter strings
+            'string_21' => __('Type at least 2 characters and select a location', 'sniffpress'),
+            'string_22' => __('match', 'sniffpress'),
+            'string_23' => __('matches', 'sniffpress'),
+            'string_24' => __('No matches', 'sniffpress'),
+            'string_25' => __('500+ matches (refine your search)', 'sniffpress'),
         ));
     }
 
     public function render_sniffp_admin_page() {
         ?>
         <div class="wrap">
-            <h1 class="wp-heading-inline"><?php echo esc_html('SniffPress', 'sniffpress') ?></h1>
+            <div class="sniffpress-page-header">
+                <span class="sp-header-icon"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+                <h1 class="wp-heading-inline"><?php echo esc_html('SniffPress', 'sniffpress') ?></h1>
+                <button type="button" id="sp-theme-toggle" class="sp-theme-toggle" title="<?php echo esc_attr__('Toggle dark mode', 'sniffpress'); ?>" aria-label="<?php echo esc_attr__('Toggle dark mode', 'sniffpress'); ?>">
+                    <span class="sp-theme-icon sp-theme-icon-moon"><svg viewBox="0 0 24 24" fill="none"><path d="M21 12.5A8.5 8.5 0 1111.5 3a7 7 0 009.5 9.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+                    <span class="sp-theme-icon sp-theme-icon-sun"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2.5M12 19.5V22M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2 12h2.5M19.5 12H22M4.2 19.8L6 18M18 6l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+                </button>
+            </div>
             <hr class="wp-header-end">
             
             <div class="sniffpress-container">
                 <form id="sniffpress-form" class="card" method="post">
                     <!-- Search String Field -->
                     <div class="form-group">
-                        <label for="search-string" class="form-label"><?php echo esc_html('Search for:', 'sniffpress'); ?></label>
+                        <label for="search-string" class="form-label"><span class="label-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><?php echo esc_html('Search for:', 'sniffpress'); ?></label>
                         <div class="search-string-container">
                             <input type="text" id="search-string" name="search_string" class="regular-text" required placeholder="<?php echo esc_html('Enter text to search...', 'sniffpress'); ?>">
                             <button type="button" class="button button-secondary button-small clear-search" 
@@ -86,11 +99,12 @@ class Sniffp_Admin {
                                 <span class="dashicons dashicons-no"></span>
                             </button>
                         </div>
+                        <div id="live-match-count" class="live-match-count" aria-live="polite"></div>
                     </div>
                     
                     <!-- Search Location Field -->
                     <div class="form-group">
-                        <label for="search-location" class="form-label"><?php echo esc_html('Search in:', 'sniffpress'); ?></label>
+                        <label for="search-location" class="form-label"><span class="label-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><?php echo esc_html('Search in:', 'sniffpress'); ?></label>
                         <div class="location-select-container">
                             <select id="search-location" name="search_location[]" multiple="multiple" size="8" class="sniffpress-multiselect">
                                 <optgroup label="<?php echo esc_html('Themes', 'sniffpress'); ?>">
@@ -110,7 +124,7 @@ class Sniffp_Admin {
                     
                     <!-- Options Row -->
                     <div class="form-group options-group">
-                        <label class="form-label"><?php echo esc_html('Options:', 'sniffpress'); ?></label>
+                        <label class="form-label"><span class="label-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 6a2 2 0 104 0 2 2 0 00-4 0zM4 18h16M14 18a2 2 0 104 0 2 2 0 00-4 0zM4 12h16M9 12a2 2 0 104 0 2 2 0 00-4 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><?php echo esc_html('Options:', 'sniffpress'); ?></label>
                         <div class="options-container">
                             <label for="case-sensitive" class="option-checkbox">
                                 <input type="checkbox" id="case-sensitive" name="case_sensitive">
@@ -131,7 +145,7 @@ class Sniffp_Admin {
                     
                     <!-- File Type Filters -->
                     <div class="form-group">
-                        <label class="form-label"><?php echo esc_html('File types:', 'sniffpress'); ?></label>
+                        <label class="form-label"><span class="label-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M6 3h9l5 5v13a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><?php echo esc_html('File types:', 'sniffpress'); ?></label>
                         <div class="file-types-container">
                             <?php 
                             $file_types = [
@@ -156,7 +170,7 @@ class Sniffp_Admin {
                     
                     <!-- === NEW: Search Limits === -->
                     <div class="form-group">
-                        <label class="form-label"><?php echo esc_html('Search limits:', 'sniffpress'); ?></label>
+                        <label class="form-label"><span class="label-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2a10 10 0 100 20 10 10 0 000-20z" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3.5 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><?php echo esc_html('Search limits:', 'sniffpress'); ?></label>
                         <div class="search-limits-container">
                             <label for="max-file-size" class="limit-option">
                                 <span class="limit-label"><?php echo esc_html('Max file size (MB):', 'sniffpress'); ?></span>
@@ -175,7 +189,7 @@ class Sniffp_Admin {
                     <!-- === NEW: Exclusion Patterns (Pending) === -->
                     <div class="form-group">
                         <label for="exclude-patterns" class="form-label">
-                            <?php echo esc_html('Exclude patterns:', 'sniffpress'); ?>
+                            <span class="label-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M5.5 5.5l13 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><?php echo esc_html('Exclude patterns:', 'sniffpress'); ?>
                             <span class="field-description"><?php echo esc_html('Comma-separated folders/files to exclude', 'sniffpress'); ?></span>
                         </label>
                         <div class="exclude-patterns-container">
@@ -192,10 +206,11 @@ class Sniffp_Admin {
                     <!-- Submit Buttons -->
                     <div class="submit-group">
                         <button type="submit" class="button button-primary button-large">
-                            <span class="dashicons dashicons-search"></span>
+                            <span class="btn-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
                             <?php echo esc_html('Search', 'sniffpress'); ?>
                         </button>
                         <button type="button" class="button button-secondary button-large reset-form">
+                            <span class="btn-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 4v5h5M20 20v-5h-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15a8 8 0 0014.9 2M19.5 9A8 8 0 004.6 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
                             <?php echo esc_html('Reset', 'sniffpress'); ?>
                         </button>
                     </div>
@@ -203,6 +218,7 @@ class Sniffp_Admin {
                 
                 <div id="search-results" class="results-container">
                     <div class="welcome-message">
+                        <span class="welcome-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.6"/><path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
                         <h3><?php echo esc_html__('Welcome to SniffPress!', 'sniffpress'); ?></h3>
                         <p><?php echo esc_html__('Enter your search criteria above to find text strings in your theme and plugin files.', 'sniffpress'); ?></p>
                         <div class="welcome-tips">
